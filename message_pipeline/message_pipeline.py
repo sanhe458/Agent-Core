@@ -38,7 +38,17 @@ class MessagePipeline:
         logger.info("正在停止消息处理管道...")
         self.is_running = False
         if self.worker_task:
-            await self.worker_task
+            # 等待 worker 退出，但设置超时避免在耗时请求上永久挂起
+            try:
+                await asyncio.wait_for(self.worker_task, timeout=10.0)
+            except asyncio.TimeoutError:
+                logger.warning("消息处理 worker 未在超时内退出，强制取消")
+                self.worker_task.cancel()
+                try:
+                    await self.worker_task
+                except (asyncio.CancelledError, Exception):
+                    pass
+            self.worker_task = None
     
     async def process_message(self, message: Dict[str, Any]):
         """处理消息"""

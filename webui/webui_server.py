@@ -21,6 +21,7 @@ class WebUIServer:
         self.host = self.config.get("host", "127.0.0.1")
         self.port = self.config.get("port", 8000)
         self.server = None
+        self._serve_task = None
         
         self.fastapi_app.add_middleware(
             CORSMiddleware,
@@ -58,32 +59,40 @@ class WebUIServer:
 
             self.server = uvicorn.Server(config)
 
-            asyncio.create_task(self.server.serve())
+            # 保存任务引用，避免被 GC 回收导致 uvicorn 静默停止
+            self._serve_task = asyncio.create_task(self.server.serve())
             logger.info(f"WebUI服务器已启动: http://{self.host}:{self.port}")
         except Exception as e:
             logger.error(f"启动WebUI服务器失败: {e}")
-    
+
     async def stop(self):
         """停止WebUI服务器"""
         if self.server:
             logger.info("正在停止WebUI服务器...")
             await self.server.shutdown()
+        if self._serve_task and not self._serve_task.done():
+            self._serve_task.cancel()
+            try:
+                await self._serve_task
+            except asyncio.CancelledError:
+                pass
+        self._serve_task = None
     
     def _get_character_system(self):
         """获取人物系统"""
         try:
             if hasattr(self.app, 'message_pipeline'):
                 return getattr(self.app.message_pipeline, 'character_system', None)
-        except:
+        except Exception:
             pass
         return None
-    
+
     def _get_character_recognition(self):
         """获取人物识别服务"""
         try:
             if hasattr(self.app, 'message_pipeline'):
                 return getattr(self.app.message_pipeline, 'character_recognition', None)
-        except:
+        except Exception:
             pass
         return None
     

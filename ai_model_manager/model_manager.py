@@ -21,24 +21,41 @@ class AIModelManager:
         self.providers.clear()
         self.routers.clear()
 
-        ai_providers = self.app.get_config("ai_providers", [])
+        ai_providers = self.app.get_config("ai_providers", {})
         self.routers = self.app.get_config("routers", [])
 
         if not ai_providers:
             logger.warning("未配置任何AI提供商")
 
-        for provider_config in ai_providers:
+        # ai_providers 在 models.yaml 中是字典（键为 provider 名称，值为配置）；
+        # 兼容旧版列表结构，其中每个配置必须包含 name 字段
+        if isinstance(ai_providers, dict):
+            provider_items = list(ai_providers.items())
+        elif isinstance(ai_providers, list):
+            provider_items = [
+                (cfg.get("name"), cfg) for cfg in ai_providers if isinstance(cfg, dict) and cfg.get("name")
+            ]
+        else:
+            logger.warning(f"ai_providers 配置格式错误: {type(ai_providers).__name__}")
+            provider_items = []
+
+        for provider_name, provider_config in provider_items:
             if not isinstance(provider_config, dict):
-                logger.warning(f"提供商配置格式错误: {provider_config}")
+                logger.warning(f"提供商 {provider_name} 配置格式错误: {provider_config}")
                 continue
 
             try:
-                provider_name = provider_config.get("name")
                 if not provider_name:
                     logger.warning(f"提供商缺少名称: {provider_config}")
                     continue
 
-                provider_type = provider_config.get("type", "openai")
+                # 优先使用显式声明的 type，否则根据配置键推断
+                provider_type = provider_config.get("type")
+                if not provider_type:
+                    if "api_url" in provider_config or provider_name == "ollama":
+                        provider_type = "ollama"
+                    else:
+                        provider_type = "openai"
 
                 if provider_type == "openai":
                     provider = OpenAIProvider(provider_config)

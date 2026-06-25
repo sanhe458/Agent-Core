@@ -1,4 +1,5 @@
 import json
+import asyncio
 import logging
 import uuid
 from datetime import datetime
@@ -157,13 +158,12 @@ class CharacterSystem:
         self.data_dir = Path(data_dir) if data_dir else Path("data/characters")
         self.relationships_file = self.data_dir / "relationships.json"
         self.relationships: Dict[str, List[Dict[str, Any]]] = {}
-        self._lock = None
-    
+        # 在构造时即创建锁，避免在 initialize() 之前调用任何 async 方法时
+        # 触发 "async with None" 的 TypeError
+        self._lock = asyncio.Lock()
+
     async def initialize(self):
         """初始化系统"""
-        import asyncio
-        self._lock = asyncio.Lock()
-        
         self.data_dir.mkdir(parents=True, exist_ok=True)
         
         await self.load_characters()
@@ -385,22 +385,28 @@ class CharacterSystem:
         **kwargs
     ) -> tuple[Character, bool]:
         """获取或创建人物，返回(人物, 是否新建)"""
-        existing_id = self.find_by_name_or_alias(name)
-        
-        if existing_id:
-            character = self.characters[existing_id]
-            character.increment_mention()
+        async with self._lock:
+            existing_id = self.find_by_name_or_alias(name)
+
+            if existing_id:
+                character = self.characters[existing_id]
+                character.increment_mention()
+                await self.save_characters()
+                return character, False
+
+            character = Character(
+                name=name,
+                description=description,
+                platform=platform,
+                source=source,
+                **kwargs
+            )
+            self.characters[character.id] = character
+            self._update_indexes(character)
             await self.save_characters()
-            return character, False
-        
-        character = await self.create_character(
-            name=name,
-            description=description,
-            platform=platform,
-            source=source,
-            **kwargs
-        )
-        return character, True
+
+            logger.info(f"创建新人物: {name} (ID: {character.id})")
+            return character, True
     
     async def add_relationship(
         self,
@@ -523,8 +529,11 @@ class CharacterSystem:
         for source_id, rels in self.relationships.items():
             for rel in rels:
                 target_id = rel.get("target_id")
+                # 跳过缺失端点的关系，避免 sorted([str, None]) 抛 TypeError
+                if not source_id or not target_id:
+                    continue
                 edge_key = tuple(sorted([source_id, target_id]))
-                
+
                 if edge_key not in seen_edges:
                     seen_edges.add(edge_key)
                     edges.append({

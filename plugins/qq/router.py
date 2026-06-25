@@ -60,8 +60,8 @@ class NapCatEventRouter:
         try:
             if self._runtime_bundle and hasattr(self._runtime_bundle, 'action_service'):
                 result = await self._runtime_bundle.action_service.get_login_info()
-                if result.get("success"):
-                    self._login_info = result.get("result", {})
+                if result.success:
+                    self._login_info = result.result or {}
                     self._logger.info(f"Login info: {self._login_info.get('nickname', 'unknown')}")
         except Exception as e:
             self._logger.warning(f"Failed to get login info: {e}")

@@ -113,9 +113,9 @@ class PluginManager:
                         val = section.get('depends_on', '')
                         if val:
                             if isinstance(val, str):
-                                deps = [d.strip() for d in val.split(',') if d.strip()]
+                                deps.extend(d.strip() for d in val.split(',') if d.strip())
                             elif isinstance(val, list):
-                                deps = val
+                                deps.extend(val)
 
             depends_on[plugin_name] = [d for d in deps if d in plugins]
 
@@ -189,6 +189,12 @@ class PluginManager:
         logger.info("正在启动插件...")
         for name, plugin in self.plugins.items():
             try:
+                # 启动前先调用 init()，让插件完成配置加载与运行时组件构建
+                try:
+                    await plugin.init(plugin.config)
+                except Exception as init_err:
+                    logger.error(f"  [初始化失败] {name}: {init_err}")
+                    continue
                 await plugin.start()
                 logger.info(f"  [启动成功] {name}")
             except Exception as e:

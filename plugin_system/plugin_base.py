@@ -37,7 +37,11 @@ class Plugin(ABC):
     def on_register(self):
         """插件注册时调用"""
         logger.info(f"插件 {self.__class__.__name__} 已注册")
-        self.config = self.app.get_config(f"plugins.{self.__class__.__name__.lower()}", {})
+        # 仅当应用配置中存在该插件的覆盖配置时才覆盖，避免用空字典冲掉
+        # 由 ConfigParser 从 config.ini 加载的真实配置
+        app_plugin_config = self.app.get_config(f"plugins.{self.__class__.__name__.lower()}", None)
+        if app_plugin_config:
+            self.config = app_plugin_config
 
     @abstractmethod
     async def init(self, config: Dict[str, Any]):
@@ -56,7 +60,9 @@ class Plugin(ABC):
 
     def on_config_reload(self):
         """配置重新加载时调用"""
-        self.config = self.app.get_config(f"plugins.{self.__class__.__name__.lower()}", {})
+        app_plugin_config = self.app.get_config(f"plugins.{self.__class__.__name__.lower()}", None)
+        if app_plugin_config:
+            self.config = app_plugin_config
         logger.info(f"插件 {self.__class__.__name__} 配置已重新加载")
 
 

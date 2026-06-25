@@ -1,4 +1,5 @@
 import os
+import asyncio
 import yaml
 import logging
 from typing import Dict, Any, Optional
@@ -9,30 +10,37 @@ logger = logging.getLogger(__name__)
 
 class ConfigChangeHandler(FileSystemEventHandler):
     """配置文件变更处理器"""
-    
+
     def __init__(self, config_manager):
         self.config_manager = config_manager
-    
+
     def on_modified(self, event):
-        """文件修改事件"""
+        """文件修改事件（在 watchdog 的 observer 线程中执行）"""
         if not event.is_directory and event.src_path.endswith('.yaml'):
             logger.info(f"配置文件变更: {event.src_path}")
-            self.config_manager.reload()
+            self.config_manager._trigger_reload_threadsafe()
 
 class ConfigManager:
     """配置管理器"""
-    
+
     def __init__(self):
         self.config_dir = "config"
         self.config_files = ["config.yaml", "models.yaml"]
         self.config: Dict[str, Any] = {}
-        self.observer = Observer()
+        self.observer: Optional[Observer] = None
         self.change_handler = ConfigChangeHandler(self)
         self._watching = False
+        self._main_loop: Optional[asyncio.AbstractEventLoop] = None
     
     async def load(self):
         """加载配置"""
         logger.info("正在加载配置...")
+
+        # 记录主事件循环，供 watchdog 线程回调时投递任务
+        try:
+            self._main_loop = asyncio.get_running_loop()
+        except RuntimeError:
+            self._main_loop = None
         
         # 加载主配置文件
         for config_file in self.config_files:
@@ -116,10 +124,46 @@ class ConfigManager:
         
         # 替换配置
         self.config = new_config
-        
-        # 通知应用配置已更新
+
+        # 通知应用配置已更新（由 watchdog 线程调用时，需投递回主事件循环）
         if hasattr(self, 'app'):
+            self._notify_app_config_updated()
+
+    def _trigger_reload_threadsafe(self):
+        """从非主线程触发配置重载，安全地投递到主事件循环"""
+        if self._main_loop and self._main_loop.is_running():
+            self._main_loop.call_soon_threadsafe(self._do_reload_async)
+        else:
+            # 没有可用的事件循环，回退到同步重载
+            logger.warning("主事件循环不可用，将同步重载配置")
+            self.reload()
+
+    def _do_reload_async(self):
+        """在主事件循环中调度一次异步重载"""
+        if self._main_loop and self._main_loop.is_running():
+            asyncio.ensure_future(self._reload_and_notify(), loop=self._main_loop)
+        else:
+            self.reload()
+
+    async def _reload_and_notify(self):
+        """异步重载配置并通知应用"""
+        try:
+            self.reload()
+        except Exception as e:
+            logger.error(f"异步重载配置失败: {e}")
+
+    def _notify_app_config_updated(self):
+        """安全地通知应用配置已更新（处理跨线程场景）"""
+        try:
+            asyncio.get_running_loop()
+            # 当前在事件循环线程中，可直接调用（on_config_updated 内部会 create_task）
             self.app.on_config_updated()
+        except RuntimeError:
+            # 不在事件循环中（watchdog 线程），投递到主循环
+            if self._main_loop and self._main_loop.is_running():
+                self._main_loop.call_soon_threadsafe(self.app.on_config_updated)
+            else:
+                logger.warning("无法通知应用配置更新：主事件循环不可用")
     
     def start_watching(self):
         """开始监控配置文件"""
@@ -129,6 +173,9 @@ class ConfigManager:
 
         try:
             if os.path.exists(self.config_dir):
+                # watchdog 的 Observer 基于 threading.Thread，线程终止后无法再次 start()，
+                # 因此每次启动都创建新实例，避免 save() 后监控永久失效
+                self.observer = Observer()
                 self.observer.schedule(self.change_handler, self.config_dir, recursive=True)
                 self.observer.start()
                 self._watching = True
@@ -144,8 +191,9 @@ class ConfigManager:
             return
 
         try:
-            self.observer.stop()
-            self.observer.join(timeout=5)
+            if self.observer:
+                self.observer.stop()
+                self.observer.join(timeout=5)
             self._watching = False
             logger.info("配置文件监控已停止")
         except Exception as e:

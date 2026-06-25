@@ -100,7 +100,7 @@ class MessageProcessor:
         import asyncio
         try:
             return asyncio.get_event_loop().run_until_complete
-        except:
+        except Exception:
             return None
     
     def _filter_sensitive_words(self, content: str) -> str:

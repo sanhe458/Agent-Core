@@ -11,8 +11,8 @@ class Session:
         self.ttl = ttl
     
     def get_history(self) -> List[Dict[str, str]]:
-        """获取历史消息"""
-        return self.history
+        """获取历史消息（返回副本，避免调用方直接 mutate 内部历史）"""
+        return list(self.history)
     
     def update_history(self, history: List[Dict[str, str]]):
         """更新历史消息"""

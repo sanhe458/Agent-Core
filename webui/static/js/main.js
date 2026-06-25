@@ -581,20 +581,21 @@ async function loadModelList() {
 
 function startLogStream() {
     const logsContent = document.getElementById('logs-content');
-    
+
     try {
         const ws = new WebSocket(`ws://${window.location.host}/ws/logs`);
-        
+
         ws.onmessage = function(event) {
             logsContent.innerHTML += event.data + '\n';
             logsContent.scrollTop = logsContent.scrollHeight;
         };
-        
-        ws.onerror = function(error) {
-            logsContent.innerHTML += '日志流连接失败: ' + error.message + '\n';
+
+        // WebSocket 的 onerror 事件对象不携带 message 字段，输出通用提示即可
+        ws.onerror = function() {
+            logsContent.innerHTML += '日志流连接失败，请检查服务状态。\n';
         };
     } catch (error) {
-        logsContent.innerHTML += '日志流启动失败: ' + error.message + '\n';
+        logsContent.innerHTML += '日志流启动失败: ' + (error && error.message ? error.message : '未知错误') + '\n';
     }
 }
 
@@ -644,7 +645,8 @@ function showToast(message, type = 'info') {
 
 function getInitials(name) {
     if (!name) return '?';
-    return name.substring(0, 2);
+    // 截取前两个字符并转义，避免含 HTML 字符时引发 XSS
+    return escapeHtml(String(name).substring(0, 2));
 }
 
 function escapeHtml(text) {

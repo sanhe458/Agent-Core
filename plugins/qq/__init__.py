@@ -11,7 +11,7 @@ from .constants import NAPCAT_GATEWAY_NAME, MESSAGE_TYPE_GROUP
 
 logger = logging.getLogger(__name__)
 
-class QQPlugin(Plugin):
+class QQPlugin(PlatformPlugin):
     def __init__(self, app):
         super().__init__(app)
         self.is_running = False

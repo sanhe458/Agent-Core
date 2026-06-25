@@ -300,7 +300,7 @@ class NapCatActionService:
             "create_group_file_folder", "delete_group_folder", "delete_group_file",
             "upload_group_file", "upload_group_file_async", "download_file", "get_file",
             "get_group_system_msg", "get_essence_msg_list", "set_essence_msg", "delete_essence_msg",
-            "get_gank", "get_setu", "get_bing wallpaper", "send_like",
+            "get_gank", "get_setu", "get_bing_wallpaper", "send_like",
             "get_vip_info", "get_coin_info", "send_coin", "get_cookies", "get_csrf_token", "get_credentials",
             "get_record", "ocr_image", "translate_google", "get_model_show", "set_model_show",
         ]

@@ -13,7 +13,7 @@ class CharacterRecognition:
         self.character_system: CharacterSystem = None
         self.name_pattern = re.compile(r'[\u4e00-\u9fff]{2,5}(?:同志|先生|女士|小姐|教授|老师|同学|朋友|老板)?')
         self.quotes_pattern = re.compile(r'["""\'\'\']([^"""\']{2,30})["""\'\'\']')
-        self.he_she_pattern = re.compile(r'(?:他|她|它)(?:说|问|告诉|叫|是|的|在|和|跟|对|把|让|给|向|为|从|到|被|觉得|认为|想|知道|觉得|觉得|认为|想|知道|觉得)')
+        self.he_she_pattern = re.compile(r'(?:他|她|它)(?:说|问|告诉|叫|是|的|在|和|跟|对|把|让|给|向|为|从|到|被|觉得|认为|想|知道)')
         self.think_pattern = re.compile(r'觉得|认为|想|知道|记得|相信|感觉')
     
     def set_character_system(self, character_system: CharacterSystem):
@@ -86,7 +86,7 @@ class CharacterRecognition:
             if name in sentence:
                 if any(pronoun in sentence for pronoun in ["他说", "她", "他", "我问", "他问", "她问"]):
                     confidence += 0.2
-                if any(action in sentence for action in ["告诉", "告诉", "说", "想", "觉得", "认为"]):
+                if any(action in sentence for action in ["告诉", "说", "想", "觉得", "认为"]):
                     confidence += 0.1
                 if any(marker in sentence for marker in ["的", "是", "在"]):
                     confidence += 0.1
@@ -101,7 +101,7 @@ class CharacterRecognition:
         """识别说话者"""
         quote_escaped = re.escape(quote[:30])
         patterns = [
-            rf'{self.name_pattern}["""]*\s*[：:]\s*["""]*{quote_escaped}',
+            rf'{self.name_pattern.pattern}["""]*\s*[：:]\s*["""]*{quote_escaped}',
             rf'["""\'\'\']?\s*{quote_escaped}["""\'\']?\s*[-—]\s*([\u4e00-\u9fff]{{2,5}})',
             rf'([\u4e00-\u9fff]{{2,5}})\s*(?:说|道|写道|回答|表示|指出)',
         ]

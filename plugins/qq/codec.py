@@ -118,9 +118,19 @@ class MessageCodec:
             elif seg_type == SEGMENT_TYPE_FACE:
                 parts.append(f"[表情:{seg_data.get('id', '')}]")
             elif seg_type == SEGMENT_TYPE_IMAGE:
-                parts.append("[图片]")
+                # 保留图片真实地址，供后续 image_to_text 使用
+                image_url = seg_data.get("url") or seg_data.get("file") or ""
+                if image_url:
+                    parts.append(image_url)
+                else:
+                    parts.append("[图片]")
             elif seg_type == SEGMENT_TYPE_VOICE:
-                parts.append("[语音]")
+                # 保留语音真实地址，供后续 stt 使用
+                voice_url = seg_data.get("url") or seg_data.get("file") or ""
+                if voice_url:
+                    parts.append(voice_url)
+                else:
+                    parts.append("[语音]")
         return ''.join(parts).strip() or ""
 
     def encode_send_message(self, content: str, target: str, session_id: str = None) -> Dict[str, Any]:
@@ -133,7 +143,7 @@ class MessageCodec:
                     "message": content
                 }
             }
-        elif target.isdigit():
+        elif target and target.isdigit():
             return {
                 "action": "send_msg",
                 "params": {
@@ -143,12 +153,15 @@ class MessageCodec:
                 }
             }
         else:
+            # target 非数字（如昵称），无法转换为 QQ 号，返回带错误的占位动作
+            logger.warning(f"无效的目标 ID（非数字）: target={target!r}, session_id={session_id!r}")
             return {
                 "action": "send_msg",
                 "params": {
                     "message_type": MESSAGE_TYPE_PRIVATE,
-                    "user_id": int(target),
-                    "message": content
+                    "user_id": 0,
+                    "message": content,
+                    "_error": f"Invalid target id: {target!r}"
                 }
             }
 
@@ -159,20 +172,32 @@ class MessageCodec:
         group_id = message.get("group_id")
         user_id = message.get("user_id")
         if message_type == MESSAGE_TYPE_GROUP or group_id:
+            id_value = group_id or target
+            if not (id_value and str(id_value).lstrip("-").isdigit()):
+                logger.warning(f"无效的群 ID: {id_value!r}")
+                id_value = 0
             return ("send_group_msg", {
-                "group_id": int(group_id or target),
+                "group_id": int(id_value),
                 "message": content,
                 "auto_escape": False
             })
         elif message_type == MESSAGE_TYPE_PRIVATE or user_id:
+            id_value = user_id or target
+            if not (id_value and str(id_value).lstrip("-").isdigit()):
+                logger.warning(f"无效的用户 ID: {id_value!r}")
+                id_value = 0
             return ("send_private_msg", {
-                "user_id": int(user_id or target),
+                "user_id": int(id_value),
                 "message": content,
                 "auto_escape": False
             })
         else:
+            id_value = target
+            if not (id_value and str(id_value).lstrip("-").isdigit()):
+                logger.warning(f"无效的目标 ID: {id_value!r}")
+                id_value = 0
             return ("send_private_msg", {
-                "user_id": int(target),
+                "user_id": int(id_value),
                 "message": content,
                 "auto_escape": False
             })
